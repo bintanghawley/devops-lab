@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Environment & Secrets
+.env
+*.pem
+*.key
+id_ed25519*
+id_rsa*
+
+# Local test databases & backups
+*.db
+*.sqlite3
+backups/*.sql
+backups/*.sql.gz
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
