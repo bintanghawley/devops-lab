@@ -13,10 +13,17 @@ if [ ! -f ".env" ]; then
     exit 1
 fi
 
-set -a
-# shellcheck disable=SC1091
-source .env
-set +a
+get_env_value() {
+    local key="$1"
+    local val
+    val="$(grep -E "^${key}=" .env | tail -n 1 | cut -d '=' -f2- | tr -d '\r')"
+    val="${val%\"}"
+    val="${val#\"}"
+    printf '%s' "${val}"
+}
+
+POSTGRES_USER="$(get_env_value POSTGRES_USER)"
+POSTGRES_DB="$(get_env_value POSTGRES_DB)"
 
 mkdir -p "${BACKUP_DIR}"
 BACKUP_FILE="${BACKUP_DIR}/${POSTGRES_DB}_${TIMESTAMP}.sql.gz"
