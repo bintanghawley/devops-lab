@@ -7,88 +7,167 @@
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <div class="container">
-        <header class="header">
-            <div>
-                <p class="eyebrow">DEVOPS LAB WORKLOAD</p>
-                <h1>{{ app_name }}</h1>
-                <p class="subtitle">
-                    Environment: <span class="badge badge-env" id="env-badge">{{ app_env }}</span>
-                    &bull; Host: <code id="host-value">loading...</code>
-                    &bull; Uptime: <span id="uptime-value">0s</span>
-                </p>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="brand">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                        <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.5"/>
+                        <path d="M4.5 6.2L6.8 8.2L4.5 10.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M8.5 10.2H11.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                    </svg>
+                </span>
+                <span class="brand-title">{{ app_name }}</span>
+                <span class="env-tag" id="env-badge">{{ app_env }}</span>
             </div>
-            <div class="status-group">
-                <div class="status-pill" id="health-pill">Health: checking...</div>
-                <div class="status-pill" id="ready-pill">Database: checking...</div>
-                <button type="button" class="btn btn-secondary" id="refresh-btn">Refresh</button>
-            </div>
-        </header>
 
+            <div class="topbar-controls">
+                <div class="service-chip" id="health-pill">
+                    <span class="dot"></span>
+                    <span class="chip-text">API: checking</span>
+                </div>
+                <div class="service-chip" id="ready-pill">
+                    <span class="dot"></span>
+                    <span class="chip-text">PostgreSQL: checking</span>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="refresh-btn">
+                    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                        <path d="M13.5 8A5.5 5.5 0 1 1 11.9 4.1M13.5 2.5V5.5H10.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span>Refresh</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="page">
         <div id="alert-box" class="alert hidden" role="alert"></div>
 
-        <section class="stats-grid" aria-label="Task summary">
-            <article class="stat-card">
-                <span class="stat-label">Total Tasks</span>
-                <strong class="stat-value" id="stat-total">0</strong>
-            </article>
-            <article class="stat-card">
-                <span class="stat-label">To Do</span>
-                <strong class="stat-value" id="stat-todo">0</strong>
-            </article>
-            <article class="stat-card">
-                <span class="stat-label">In Progress</span>
-                <strong class="stat-value" id="stat-in-progress">0</strong>
-            </article>
-            <article class="stat-card">
-                <span class="stat-label">Done</span>
-                <strong class="stat-value" id="stat-done">0</strong>
-            </article>
+        <section class="metrics-strip" aria-label="Task summary">
+            <div class="metric-cell">
+                <span class="metric-label">Total Tasks</span>
+                <div class="metric-row">
+                    <strong class="metric-value" id="stat-total">0</strong>
+                    <span class="metric-sub" id="stat-rate">0% done</span>
+                </div>
+            </div>
+            <div class="metric-cell">
+                <span class="metric-label"><span class="dot dot-todo"></span>To Do</span>
+                <strong class="metric-value" id="stat-todo">0</strong>
+            </div>
+            <div class="metric-cell">
+                <span class="metric-label"><span class="dot dot-progress"></span>In Progress</span>
+                <strong class="metric-value" id="stat-in-progress">0</strong>
+            </div>
+            <div class="metric-cell">
+                <span class="metric-label"><span class="dot dot-done"></span>Done</span>
+                <strong class="metric-value" id="stat-done">0</strong>
+            </div>
         </section>
 
-        <main class="layout-grid">
-            <section class="card">
-                <h2 id="form-heading">Create Task</h2>
-                <form id="task-form" class="task-form">
-                    <input type="hidden" id="task-id">
-                    <label>
-                        Title
-                        <input type="text" id="task-title" maxlength="120" required placeholder="e.g. Configure Nginx reverse proxy">
-                    </label>
-                    <label>
-                        Description
-                        <textarea id="task-description" rows="3" maxlength="500" placeholder="Optional details about this DevOps task"></textarea>
-                    </label>
-                    <label>
-                        Status
-                        <select id="task-status">
-                            <option value="todo">To Do</option>
-                            <option value="in_progress">In Progress</option>
-                            <option value="done">Done</option>
-                        </select>
-                    </label>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary" id="submit-btn">Add Task</button>
-                        <button type="button" class="btn btn-secondary hidden" id="cancel-edit-btn">Cancel</button>
+        <main class="workspace">
+            <aside class="sidebar">
+                <section class="panel">
+                    <div class="panel-header">
+                        <h2 id="form-heading">New Task</h2>
+                        <span class="mono-tag" id="form-endpoint">POST /api/tasks</span>
                     </div>
-                </form>
-            </section>
+                    <form id="task-form" class="task-form">
+                        <input type="hidden" id="task-id">
+                        <div class="field">
+                            <label for="task-title">Title</label>
+                            <input type="text" id="task-title" maxlength="120" required placeholder="Configure Nginx reverse proxy">
+                        </div>
+                        <div class="field">
+                            <label for="task-description">Description</label>
+                            <textarea id="task-description" rows="3" maxlength="500" placeholder="Optional operational notes or checklist details"></textarea>
+                        </div>
+                        <div class="field">
+                            <label for="task-status">Status</label>
+                            <select id="task-status">
+                                <option value="todo">To Do</option>
+                                <option value="in_progress">In Progress</option>
+                                <option value="done">Done</option>
+                            </select>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary" id="submit-btn">Create Task</button>
+                            <button type="button" class="btn btn-outline hidden" id="cancel-edit-btn">Cancel</button>
+                        </div>
+                    </form>
+                </section>
 
-            <section class="card">
-                <div class="card-header">
-                    <h2>Tasks</h2>
-                    <div class="endpoint-links">
-                        <a href="/health" target="_blank" rel="noopener">/health</a>
-                        <a href="/ready" target="_blank" rel="noopener">/ready</a>
-                        <a href="/docs" target="_blank" rel="noopener">/docs</a>
+                <section class="panel">
+                    <div class="panel-header">
+                        <h2>Runtime &amp; Endpoints</h2>
+                        <span class="mono-tag">v1.0.0</span>
                     </div>
+                    <dl class="kv-list">
+                        <div class="kv-row">
+                            <dt>Container / Host</dt>
+                            <dd><code id="host-value">loading...</code></dd>
+                        </div>
+                        <div class="kv-row">
+                            <dt>Uptime</dt>
+                            <dd class="mono" id="uptime-value">0s</dd>
+                        </div>
+                        <div class="kv-row">
+                            <dt>Database</dt>
+                            <dd class="mono" id="db-state-value">checking...</dd>
+                        </div>
+                        <div class="kv-row">
+                            <dt>Environment</dt>
+                            <dd class="mono" id="env-runtime-value">{{ app_env }}</dd>
+                        </div>
+                    </dl>
+                    <div class="endpoint-list">
+                        <a href="/health" target="_blank" rel="noopener" class="endpoint-row">
+                            <span class="http-method">GET</span>
+                            <span class="endpoint-path">/health</span>
+                            <span class="endpoint-desc">Liveness</span>
+                        </a>
+                        <a href="/ready" target="_blank" rel="noopener" class="endpoint-row">
+                            <span class="http-method">GET</span>
+                            <span class="endpoint-path">/ready</span>
+                            <span class="endpoint-desc">DB Readiness</span>
+                        </a>
+                        <a href="/api/status" target="_blank" rel="noopener" class="endpoint-row">
+                            <span class="http-method">GET</span>
+                            <span class="endpoint-path">/api/status</span>
+                            <span class="endpoint-desc">Runtime JSON</span>
+                        </a>
+                        <a href="/docs" target="_blank" rel="noopener" class="endpoint-row">
+                            <span class="http-method">GET</span>
+                            <span class="endpoint-path">/docs</span>
+                            <span class="endpoint-desc">OpenAPI UI</span>
+                        </a>
+                    </div>
+                </section>
+            </aside>
+
+            <section class="panel panel-main">
+                <div class="panel-header panel-header-tasks">
+                    <div class="panel-title-group">
+                        <h2>Task Queue</h2>
+                        <span class="count-pill" id="visible-count">0</span>
+                    </div>
+                    <input type="search" id="task-search" class="search-input" placeholder="Search tasks..." aria-label="Search tasks">
                 </div>
+
+                <div class="filter-bar" role="tablist" aria-label="Filter tasks by status">
+                    <button type="button" class="filter-tab active" data-filter="all">All</button>
+                    <button type="button" class="filter-tab" data-filter="todo">To Do</button>
+                    <button type="button" class="filter-tab" data-filter="in_progress">In Progress</button>
+                    <button type="button" class="filter-tab" data-filter="done">Done</button>
+                </div>
+
                 <div id="task-list" class="task-list">
-                    <p class="empty-state">Loading tasks...</p>
+                    <div class="empty-state">Loading tasks...</div>
                 </div>
             </section>
         </main>
     </div>
+
     <script src="/static/app.js"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 const form = document.getElementById("task-form");
 const formHeading = document.getElementById("form-heading");
+const formEndpoint = document.getElementById("form-endpoint");
 const taskIdInput = document.getElementById("task-id");
 const titleInput = document.getElementById("task-title");
 const descriptionInput = document.getElementById("task-description");
@@ -9,14 +10,12 @@ const cancelEditBtn = document.getElementById("cancel-edit-btn");
 const refreshBtn = document.getElementById("refresh-btn");
 const taskListEl = document.getElementById("task-list");
 const alertBox = document.getElementById("alert-box");
-
-const STATUS_LABELS = {
-    todo: "To Do",
-    in_progress: "In Progress",
-    done: "Done",
-};
+const searchInput = document.getElementById("task-search");
+const visibleCountEl = document.getElementById("visible-count");
+const filterTabs = document.querySelectorAll(".filter-tab");
 
 let currentTasks = [];
+let activeFilter = "all";
 
 function escapeHtml(value) {
     return String(value)
@@ -25,6 +24,19 @@ function escapeHtml(value) {
         .replaceAll(">", "&gt;")
         .replaceAll('"', "&quot;")
         .replaceAll("'", "&#39;");
+}
+
+function formatUptime(totalSeconds) {
+    const secs = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+    const days = Math.floor(secs / 86400);
+    const hours = Math.floor((secs % 86400) / 3600);
+    const minutes = Math.floor((secs % 3600) / 60);
+    const seconds = secs % 60;
+
+    if (days > 0) return `${days}d ${hours}h ${minutes}m`;
+    if (hours > 0) return `${hours}h ${minutes}m ${seconds}s`;
+    if (minutes > 0) return `${minutes}m ${seconds}s`;
+    return `${seconds}s`;
 }
 
 function showError(message) {
@@ -42,14 +54,15 @@ function resetForm() {
     titleInput.value = "";
     descriptionInput.value = "";
     statusInput.value = "todo";
-    formHeading.textContent = "Create Task";
-    submitBtn.textContent = "Add Task";
+    formHeading.textContent = "New Task";
+    formEndpoint.textContent = "POST /api/tasks";
+    submitBtn.textContent = "Create Task";
     cancelEditBtn.classList.add("hidden");
 }
 
-function setPill(elementId, label, isOk) {
+function setServiceChip(elementId, label, isOk) {
     const el = document.getElementById(elementId);
-    el.textContent = label;
+    el.querySelector(".chip-text").textContent = label;
     el.classList.remove("status-ok", "status-error");
     el.classList.add(isOk ? "status-ok" : "status-error");
 }
@@ -62,53 +75,98 @@ async function fetchStatus() {
             fetch("/api/status"),
         ]);
 
-        setPill("health-pill", healthRes.ok ? "Health: OK" : "Health: Error", healthRes.ok);
-        setPill("ready-pill", readyRes.ok ? "Database: Ready" : "Database: Unavailable", readyRes.ok);
+        setServiceChip("health-pill", healthRes.ok ? "API: Healthy" : "API: Error", healthRes.ok);
+        setServiceChip("ready-pill", readyRes.ok ? "PostgreSQL: Ready" : "PostgreSQL: Down", readyRes.ok);
 
         if (statusRes.ok) {
             const data = await statusRes.json();
             document.getElementById("env-badge").textContent = data.environment;
+            document.getElementById("env-runtime-value").textContent = data.environment;
             document.getElementById("host-value").textContent = data.hostname;
-            document.getElementById("uptime-value").textContent = `${data.uptime_seconds}s`;
-            document.getElementById("stat-total").textContent = data.tasks.total;
+            document.getElementById("uptime-value").textContent = formatUptime(data.uptime_seconds);
+            document.getElementById("db-state-value").textContent = data.database;
+
+            const total = data.tasks.total;
+            const done = data.tasks.done;
+            const rate = total > 0 ? Math.round((done / total) * 100) : 0;
+
+            document.getElementById("stat-total").textContent = total;
+            document.getElementById("stat-rate").textContent = `${rate}% done`;
             document.getElementById("stat-todo").textContent = data.tasks.todo;
             document.getElementById("stat-in-progress").textContent = data.tasks.in_progress;
-            document.getElementById("stat-done").textContent = data.tasks.done;
+            document.getElementById("stat-done").textContent = done;
         }
     } catch (_err) {
-        setPill("health-pill", "Health: Offline", false);
-        setPill("ready-pill", "Database: Unknown", false);
+        setServiceChip("health-pill", "API: Offline", false);
+        setServiceChip("ready-pill", "PostgreSQL: Unknown", false);
         showError("Unable to reach the backend service.");
     }
 }
 
-function renderTasks(tasks) {
-    if (!tasks.length) {
-        taskListEl.innerHTML = '<p class="empty-state">No tasks yet. Add your first DevOps task on the left.</p>';
+function getFilteredTasks() {
+    const query = searchInput.value.trim().toLowerCase();
+    return currentTasks.filter((task) => {
+        const matchesStatus = activeFilter === "all" || task.status === activeFilter;
+        const matchesQuery =
+            !query ||
+            task.title.toLowerCase().includes(query) ||
+            task.description.toLowerCase().includes(query) ||
+            String(task.id).includes(query);
+        return matchesStatus && matchesQuery;
+    });
+}
+
+function renderTasks() {
+    const filtered = getFilteredTasks();
+    visibleCountEl.textContent = String(filtered.length);
+
+    if (!currentTasks.length) {
+        taskListEl.innerHTML = `
+            <div class="empty-state">
+                <strong>No tasks recorded yet</strong>
+                Create your first infrastructure or deployment task using the form on the left.
+            </div>
+        `;
         return;
     }
 
-    taskListEl.innerHTML = tasks
+    if (!filtered.length) {
+        taskListEl.innerHTML = `
+            <div class="empty-state">
+                <strong>No matching tasks</strong>
+                Try switching the status filter or clearing your search query.
+            </div>
+        `;
+        return;
+    }
+
+    taskListEl.innerHTML = filtered
         .map((task) => {
-            const statusLabel = STATUS_LABELS[task.status] || task.status;
-            const created = new Date(task.created_at).toLocaleString();
+            const created = new Date(task.created_at).toLocaleString(undefined, {
+                dateStyle: "medium",
+                timeStyle: "short",
+            });
             const descHtml = task.description
                 ? `<p class="task-desc">${escapeHtml(task.description)}</p>`
                 : "";
             return `
-                <article class="task-item">
-                    <div class="task-content">
-                        <h3 class="task-title">${escapeHtml(task.title)}</h3>
-                        ${descHtml}
-                        <div class="task-meta">
-                            <span class="status-tag status-${escapeHtml(task.status)}">${escapeHtml(statusLabel)}</span>
-                            <span>#${task.id}</span>
-                            <span>${escapeHtml(created)}</span>
+                <article class="task-row">
+                    <div class="task-body">
+                        <div class="task-title-line">
+                            <span class="task-id">#${task.id}</span>
+                            <h3 class="task-title">${escapeHtml(task.title)}</h3>
                         </div>
+                        ${descHtml}
+                        <div class="task-meta">Created ${escapeHtml(created)}</div>
                     </div>
-                    <div class="task-actions">
-                        <button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-id="${task.id}">Edit</button>
-                        <button type="button" class="btn btn-danger btn-sm" data-action="delete" data-id="${task.id}">Delete</button>
+                    <div class="task-controls">
+                        <select class="inline-status status-${escapeHtml(task.status)}" data-action="status" data-id="${task.id}" aria-label="Change task status">
+                            <option value="todo" ${task.status === "todo" ? "selected" : ""}>To Do</option>
+                            <option value="in_progress" ${task.status === "in_progress" ? "selected" : ""}>In Progress</option>
+                            <option value="done" ${task.status === "done" ? "selected" : ""}>Done</option>
+                        </select>
+                        <button type="button" class="btn btn-ghost" data-action="edit" data-id="${task.id}">Edit</button>
+                        <button type="button" class="btn btn-ghost-danger" data-action="delete" data-id="${task.id}">Delete</button>
                     </div>
                 </article>
             `;
@@ -123,7 +181,7 @@ async function fetchTasks() {
             throw new Error("Failed to load tasks.");
         }
         currentTasks = await res.json();
-        renderTasks(currentTasks);
+        renderTasks();
     } catch (err) {
         showError(err.message);
     }
@@ -180,6 +238,40 @@ refreshBtn.addEventListener("click", () => {
     refreshAll();
 });
 
+searchInput.addEventListener("input", () => {
+    renderTasks();
+});
+
+filterTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+        filterTabs.forEach((btn) => btn.classList.remove("active"));
+        tab.classList.add("active");
+        activeFilter = tab.dataset.filter;
+        renderTasks();
+    });
+});
+
+taskListEl.addEventListener("change", async (event) => {
+    const select = event.target.closest("select[data-action='status']");
+    if (!select) return;
+
+    clearError();
+    const id = Number(select.dataset.id);
+    try {
+        const res = await fetch(`/api/tasks/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: select.value }),
+        });
+        if (!res.ok) {
+            throw new Error("Unable to update task status.");
+        }
+        await refreshAll();
+    } catch (err) {
+        showError(err.message);
+    }
+});
+
 taskListEl.addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
     if (!button) return;
@@ -195,6 +287,7 @@ taskListEl.addEventListener("click", async (event) => {
         descriptionInput.value = task.description;
         statusInput.value = task.status;
         formHeading.textContent = `Edit Task #${task.id}`;
+        formEndpoint.textContent = `PUT /api/tasks/${task.id}`;
         submitBtn.textContent = "Save Changes";
         cancelEditBtn.classList.remove("hidden");
         titleInput.focus();
